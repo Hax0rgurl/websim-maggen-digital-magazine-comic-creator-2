@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MagGen - Digital Magazine & Comic Creator</title>
+    <link rel="stylesheet" href="styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:wght@400;500;600;700&family=Creepster&family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <div id="app">
+        <!-- Header -->
+        <header class="app-header">
+            <div class="header-left">
+                <h1 class="app-title">
+                    <i class="fas fa-book-open"></i>
+                    MagGen
+                </h1>
+                <span class="subtitle">Digital Magazine & Comic Creator</span>
+            </div>
+            
+            <div class="header-center">
+                <button id="addPageBtn" class="btn btn-primary">
+                    <i class="fas fa-plus"></i> Add Page
+                </button>
+                <button id="aiAssistBtn" class="btn btn-ai">
+                    <i class="fas fa-robot"></i> AI Assistant
+                </button>
+            </div>
+            
+            <div class="header-right">
+                <button id="saveBtn" class="btn btn-secondary">
+                    <i class="fas fa-save"></i> Save
+                </button>
+                <button id="loadBtn" class="btn btn-secondary">
+                    <i class="fas fa-folder-open"></i> Load
+                </button>
+                <button id="exportBtn" class="btn btn-success">
+                    <i class="fas fa-download"></i> Export
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <div class="main-container">
+            <!-- Sidebar -->
+            <aside class="sidebar">
+                <div class="panel-tools">
+                    <h3>Add Content</h3>
+                    <button class="tool-btn" data-type="text">
+                        <i class="fas fa-font"></i>
+                        Text Block
+                    </button>
+                    <button class="tool-btn" data-type="image">
+                        <i class="fas fa-image"></i>
+                        Image
+                    </button>
+                    <button class="tool-btn" data-type="video">
+                        <i class="fas fa-play"></i>
+                        Video
+                    </button>
+                    <button class="tool-btn" data-type="mixed">
+                        <i class="fas fa-layer-group"></i>
+                        Mixed Panel
+                    </button>
+                </div>
+
+                <div class="page-settings">
+                    <h3>Page Settings</h3>
+                    <div class="setting-group">
+                        <label>Template:</label>
+                        <select id="templateSelect">
+                            <option value="blank">Blank Canvas</option>
+                            <option value="magazine">Magazine Layout</option>
+                            <option value="comic">Comic Book</option>
+                            <option value="zine">Art Zine</option>
+                            <option value="noir">Noir Comic</option>
+                            <option value="cyberpunk">Cyberpunk</option>
+                        </select>
+                    </div>
+                    
+                    <div class="setting-group">
+                        <label>Background:</label>
+                        <input type="color" id="bgColor" value="#ffffff">
+                        <input type="file" id="bgImage" accept="image/*" style="display: none;">
+                        <button onclick="document.getElementById('bgImage').click()" class="btn-small">
+                            <i class="fas fa-image"></i>
+                        </button>
+                    </div>
+
+                    <div class="setting-group">
+                        <label>Grid Size:</label>
+                        <input type="range" id="gridSize" min="10" max="50" value="20">
+                        <span id="gridSizeValue">20px</span>
+                    </div>
+                </div>
+
+                <div class="layers-panel">
+                    <h3>Layers</h3>
+                    <div id="layersList">
+                        <!-- Layers will be populated here -->
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Editor Area -->
+            <main class="editor-container">
+                <div class="page-tabs">
+                    <div class="page-tab active" data-page="1">
+                        <span>Page 1</span>
+                        <button class="tab-close">&times;</button>
+                    </div>
+                    <button class="add-page-tab">+</button>
+                </div>
+
+                <div class="canvas-container">
+                    <div id="canvas" class="canvas" data-page="1">
+                        <div class="grid-overlay"></div>
+                        <!-- Panels will be added here -->
+                    </div>
+                </div>
+
+                <div class="canvas-controls">
+                    <button id="zoomOut" class="btn-icon">
+                        <i class="fas fa-search-minus"></i>
+                    </button>
+                    <span id="zoomLevel">100%</span>
+                    <button id="zoomIn" class="btn-icon">
+                        <i class="fas fa-search-plus"></i>
+                    </button>
+                    <button id="resetZoom" class="btn-icon">
+                        <i class="fas fa-expand"></i>
+                    </button>
+                </div>
+            </main>
+
+            <!-- Properties Panel -->
+            <aside class="properties-panel">
+                <h3>Properties</h3>
+                <div id="propertiesContent">
+                    <p class="no-selection">Select a panel to edit properties</p>
+                </div>
+            </aside>
+        </div>
+    </div>
+
+    <!-- Modals -->
+    <div id="aiModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2><i class="fas fa-robot"></i> AI Assistant</h2>
+                <button class="modal-close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="ai-options">
+                    <button class="ai-option" data-action="generateText">
+                        <i class="fas fa-pen"></i>
+                        Generate Text Content
+                    </button>
+                    <button class="ai-option" data-action="suggestLayout">
+                        <i class="fas fa-th-large"></i>
+                        Suggest Layout
+                    </button>
+                    <button class="ai-option" data-action="colorScheme">
+                        <i class="fas fa-palette"></i>
+                        Color Scheme Ideas
+                    </button>
+                    <button class="ai-option" data-action="rewriteText">
+                        <i class="fas fa-edit"></i>
+                        Rewrite Selected Text
+                    </button>
+                </div>
+                <div class="ai-prompt">
+                    <textarea id="aiPrompt" placeholder="Describe what you want to create or improve..."></textarea>
+                    <button id="aiGenerate" class="btn btn-ai">Generate</button>
+                </div>
+                <div id="aiResponse" class="ai-response"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="exportModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2><i class="fas fa-download"></i> Export Options</h2>
+                <button class="modal-close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="export-options">
+                    <div class="export-option">
+                        <h3>HTML Package</h3>
+                        <p>Complete standalone website</p>
+                        <button class="btn btn-primary" data-export="html">Export HTML</button>
+                    </div>
+                    <div class="export-option">
+                        <h3>Project File</h3>
+                        <p>Editable .magproj file</p>
+                        <button class="btn btn-secondary" data-export="project">Save Project</button>
+                    </div>
+                    <div class="export-option">
+                        <h3>Images Only</h3>
+                        <p>High-quality page images</p>
+                        <button class="btn btn-secondary" data-export="images">Export Images</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Context Menu -->
+    <div id="contextMenu" class="context-menu">
+        <div class="context-item" data-action="copy">
+            <i class="fas fa-copy"></i> Copy
+        </div>
+        <div class="context-item" data-action="paste">
+            <i class="fas fa-paste"></i> Paste
+        </div>
+        <div class="context-item" data-action="duplicate">
+            <i class="fas fa-clone"></i> Duplicate
+        </div>
+        <div class="context-item" data-action="delete">
+            <i class="fas fa-trash"></i> Delete
+        </div>
+        <div class="context-separator"></div>
+        <div class="context-item" data-action="bringForward">
+            <i class="fas fa-arrow-up"></i> Bring Forward
+        </div>
+        <div class="context-item" data-action="sendBackward">
+            <i class="fas fa-arrow-down"></i> Send Backward
+        </div>
+    </div>
+
+    <input type="file" id="fileInput" style="display: none;" accept=".magproj,.json">
+    <input type="file" id="imageInput" style="display: none;" accept="image/*">
+    <input type="file" id="videoInput" style="display: none;" accept="video/*">
+
+    <script type="module" src="script.js"></script>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
+</body>
+</html>
+
