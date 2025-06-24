@@ -595,8 +595,8 @@ class MagGenApp {
         if (panelElement) {
             const existingContent = panelElement.querySelector('.panel-content');
             if (existingContent) {
-                const contentElement = this.createPanelContent(panel);
-                existingContent.replaceWith(contentElement);
+                existingContent.innerHTML = '';
+                existingContent.appendChild(this.createPanelContent(panel).firstChild);
             }
         }
     }
@@ -616,8 +616,8 @@ class MagGenApp {
                     if (panelElement) {
                         const existingContent = panelElement.querySelector('.panel-content');
                         if (existingContent) {
-                            const contentElement = this.createPanelContent(panel);
-                            existingContent.replaceWith(contentElement);
+                            existingContent.innerHTML = '';
+                            existingContent.appendChild(this.createPanelContent(panel).firstChild);
                         }
                     }
                 };
@@ -642,8 +642,8 @@ class MagGenApp {
                     if (panelElement) {
                         const existingContent = panelElement.querySelector('.panel-content');
                         if (existingContent) {
-                            const contentElement = this.createPanelContent(panel);
-                            existingContent.replaceWith(contentElement);
+                            existingContent.innerHTML = '';
+                            existingContent.appendChild(this.createPanelContent(panel).firstChild);
                         }
                     }
                 };
@@ -661,9 +661,21 @@ class MagGenApp {
             
             // Start dragging
             this.isDragging = true;
+            
+            const canvas = document.getElementById('canvas');
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = (e.clientX - rect.left) / this.zoomLevel;
+            const mouseY = (e.clientY - rect.top) / this.zoomLevel;
+            
+            const panelData = this.getCurrentPage().panels.get(panelId);
+            if (!panelData) {
+                this.isDragging = false;
+                return;
+            }
+
             this.dragOffset = {
-                x: e.clientX - panel.offsetLeft,
-                y: e.clientY - panel.offsetTop
+                x: mouseX - panelData.x,
+                y: mouseY - panelData.y
             };
         } else {
             // Clicked on empty canvas
@@ -679,8 +691,13 @@ class MagGenApp {
             const panelElement = document.querySelector(`[data-panel-id="${this.selectedPanel}"]`);
             
             if (panel && panelElement) {
-                panel.x = e.clientX - this.dragOffset.x;
-                panel.y = e.clientY - this.dragOffset.y;
+                const canvas = document.getElementById('canvas');
+                const rect = canvas.getBoundingClientRect();
+                const mouseX = (e.clientX - rect.left) / this.zoomLevel;
+                const mouseY = (e.clientY - rect.top) / this.zoomLevel;
+
+                panel.x = mouseX - this.dragOffset.x;
+                panel.y = mouseY - this.dragOffset.y;
                 
                 // Snap to grid
                 panel.x = Math.round(panel.x / this.gridSize) * this.gridSize;
@@ -688,11 +705,19 @@ class MagGenApp {
                 
                 panelElement.style.left = `${panel.x}px`;
                 panelElement.style.top = `${panel.y}px`;
+
+                const panelXInput = document.getElementById('panelX');
+                if (panelXInput) panelXInput.value = Math.round(panel.x);
+                const panelYInput = document.getElementById('panelY');
+                if (panelYInput) panelYInput.value = Math.round(panel.y);
             }
         }
     }
 
     handleCanvasMouseUp(e) {
+        if (this.isDragging) {
+            this.updatePropertiesPanel();
+        }
         this.isDragging = false;
         this.dragOffset = null;
     }
@@ -705,16 +730,16 @@ class MagGenApp {
         
         if (!panel) return;
 
-        const startX = e.clientX;
-        const startY = e.clientY;
+        const startMouseX = e.clientX;
+        const startMouseY = e.clientY;
         const startWidth = panel.width;
         const startHeight = panel.height;
         const startLeft = panel.x;
         const startTop = panel.y;
 
         const onMouseMove = (e) => {
-            const deltaX = e.clientX - startX;
-            const deltaY = e.clientY - startY;
+            const deltaX = (e.clientX - startMouseX) / this.zoomLevel;
+            const deltaY = (e.clientY - startMouseY) / this.zoomLevel;
 
             let newWidth = startWidth;
             let newHeight = startHeight;
@@ -733,34 +758,64 @@ class MagGenApp {
             }
 
             // Minimum size constraints
-            newWidth = Math.max(50, newWidth);
-            newHeight = Math.max(50, newHeight);
-
-            // Snap to grid
-            newWidth = Math.round(newWidth / this.gridSize) * this.gridSize;
-            newHeight = Math.round(newHeight / this.gridSize) * this.gridSize;
-            newLeft = Math.round(newLeft / this.gridSize) * this.gridSize;
-            newTop = Math.round(newTop / this.gridSize) * this.gridSize;
-
-            // Update panel
-            panel.width = newWidth;
-            panel.height = newHeight;
+            panel.width = Math.max(50, newWidth);
+            panel.height = Math.max(50, newHeight);
             panel.x = newLeft;
             panel.y = newTop;
+            
+            if (handle.includes('w')) {
+                 panel.x = startLeft + startWidth - panel.width;
+            }
+            if (handle.includes('n')) {
+                 panel.y = startTop + startHeight - panel.height;
+            }
 
             // Update DOM
-            panelElement.style.width = `${newWidth}px`;
-            panelElement.style.height = `${newHeight}px`;
-            panelElement.style.left = `${newLeft}px`;
-            panelElement.style.top = `${newTop}px`;
+            panelElement.style.width = `${panel.width}px`;
+            panelElement.style.height = `${panel.height}px`;
+            panelElement.style.left = `${panel.x}px`;
+            panelElement.style.top = `${panel.y}px`;
 
-            // Update properties panel
-            this.updatePropertiesPanel();
+            // Update properties panel inputs for better performance
+            const panelXInput = document.getElementById('panelX');
+            if(panelXInput) panelXInput.value = Math.round(panel.x);
+            const panelYInput = document.getElementById('panelY');
+            if(panelYInput) panelYInput.value = Math.round(panel.y);
+            const panelWidthInput = document.getElementById('panelWidth');
+            if(panelWidthInput) panelWidthInput.value = Math.round(panel.width);
+            const panelHeightInput = document.getElementById('panelHeight');
+            if(panelHeightInput) panelHeightInput.value = Math.round(panel.height);
         };
 
         const onMouseUp = () => {
             document.removeEventListener('mousemove', onMouseMove);
             document.removeEventListener('mouseup', onMouseUp);
+
+            // Snap to grid on mouse up
+            if (handle.includes('w')) {
+                const right = panel.x + panel.width;
+                panel.width = Math.round(panel.width / this.gridSize) * this.gridSize;
+                panel.x = right - panel.width;
+            } else {
+                panel.x = Math.round(panel.x / this.gridSize) * this.gridSize;
+                panel.width = Math.round(panel.width / this.gridSize) * this.gridSize;
+            }
+
+            if (handle.includes('n')) {
+                const bottom = panel.y + panel.height;
+                panel.height = Math.round(panel.height / this.gridSize) * this.gridSize;
+                panel.y = bottom - panel.height;
+            } else {
+                panel.y = Math.round(panel.y / this.gridSize) * this.gridSize;
+                panel.height = Math.round(panel.height / this.gridSize) * this.gridSize;
+            }
+
+            // Re-update DOM and Properties panel with snapped values
+            this.updatePropertiesPanel();
+            panelElement.style.width = `${panel.width}px`;
+            panelElement.style.height = `${panel.height}px`;
+            panelElement.style.left = `${panel.x}px`;
+            panelElement.style.top = `${panel.y}px`;
         };
 
         document.addEventListener('mousemove', onMouseMove);
@@ -1163,8 +1218,8 @@ class MagGenApp {
             if (panelElement) {
                 const existingContent = panelElement.querySelector('.panel-content');
                 if (existingContent) {
-                    const contentElement = this.createPanelContent(panel);
-                    existingContent.replaceWith(contentElement);
+                    existingContent.innerHTML = '';
+                    existingContent.appendChild(this.createPanelContent(panel).firstChild);
                 }
             }
         }
