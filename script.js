@@ -8,18 +8,29 @@ class MagGenApp {
         this.gridSize = 20;
         this.nextPanelId = 1;
         
+        // History for Undo/Redo
+        this.history = [];
+        this.historyIndex = -1;
+        this.maxHistory = 50;
+        this.isUndoing = false;
+        
         this.init();
     }
 
     init() {
+        // Safe initialization
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', () => this.setup());
+        } else {
+            this.setup();
+        }
+    }
+
+    setup() {
         this.setupEventListeners();
         this.createInitialPage();
-        // Ensure DOM is ready before setting up grid size
-        if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', () => this.setupGridSize());
-        } else {
-            this.setupGridSize();
-        }
+        this.setupGridSize();
+        this.saveState(); // Initial state
     }
 
     setupEventListeners() {
@@ -29,6 +40,9 @@ class MagGenApp {
         document.getElementById('saveBtn').addEventListener('click', () => this.saveProject());
         document.getElementById('loadBtn').addEventListener('click', () => this.loadProject());
         document.getElementById('exportBtn').addEventListener('click', () => this.openExportModal());
+        
+        document.getElementById('undoBtn').addEventListener('click', () => this.undo());
+        document.getElementById('redoBtn').addEventListener('click', () => this.redo());
 
         // Tool buttons
         document.querySelectorAll('.tool-btn').forEach(btn => {
@@ -168,7 +182,8 @@ class MagGenApp {
     }
 
     addPage() {
-        const newPageId = Math.max(...this.pages.keys()) + 1;
+        this.saveState();
+        const newPageId = (this.pages.size > 0 ? Math.max(...this.pages.keys()) : 0) + 1;
         this.pages.set(newPageId, {
             id: newPageId,
             panels: new Map(),
@@ -270,7 +285,16 @@ class MagGenApp {
     getDefaultContent(type) {
         switch (type) {
             case 'text':
-                return { text: 'Click to edit text...', font: 'Inter', size: 16, color: '#374151' };
+                return { 
+                    text: 'Click to edit text...', 
+                    font: 'Inter', 
+                    size: 16, 
+                    color: '#374151',
+                    align: 'left',
+                    bold: false,
+                    italic: false,
+                    lineHeight: 1.5
+                };
             case 'image':
                 return { src: null, alt: '', fit: 'cover' };
             case 'video':
@@ -303,132 +327,73 @@ class MagGenApp {
         // Add resize handles
         this.addResizeHandles(panelElement);
 
-        // Add event listeners for dragging
-        this.setupPanelInteractions(panelElement);
-
         canvas.appendChild(panelElement);
-    }
-
-    setupPanelInteractions(panelElement) {
-        let isDragging = false;
-        let dragOffset = { x: 0, y: 0 };
-
-        panelElement.addEventListener('mousedown', (e) => {
-            // Don't start dragging if clicking on resize handles
-            if (e.target.classList.contains('resize-handle')) return;
-            
-            e.preventDefault();
-            e.stopPropagation();
-            
-            const panelId = parseInt(panelElement.dataset.panelId);
-            this.selectPanel(panelId);
-            
-            isDragging = true;
-            const rect = panelElement.getBoundingClientRect();
-            const canvasRect = document.getElementById('canvas').getBoundingClientRect();
-            
-            dragOffset = {
-                x: e.clientX - rect.left,
-                y: e.clientY - rect.top
-            };
-
-            const handleMouseMove = (e) => {
-                if (!isDragging) return;
-                
-                const canvasRect = document.getElementById('canvas').getBoundingClientRect();
-                const panel = this.getCurrentPage().panels.get(panelId);
-                
-                if (panel) {
-                    const newX = e.clientX - canvasRect.left - dragOffset.x;
-                    const newY = e.clientY - canvasRect.top - dragOffset.y;
-                    
-                    // Snap to grid
-                    panel.x = Math.round(newX / this.gridSize) * this.gridSize;
-                    panel.y = Math.round(newY / this.gridSize) * this.gridSize;
-                    
-                    // Ensure panel stays within canvas bounds
-                    panel.x = Math.max(0, Math.min(panel.x, 800 - panel.width));
-                    panel.y = Math.max(0, Math.min(panel.y, 1200 - panel.height));
-                    
-                    panelElement.style.left = `${panel.x}px`;
-                    panelElement.style.top = `${panel.y}px`;
-                    
-                    // Update properties panel if this panel is selected
-                    if (this.selectedPanel === panelId) {
-                        this.updatePropertiesPanel();
-                    }
-                }
-            };
-
-            const handleMouseUp = () => {
-                isDragging = false;
-                document.removeEventListener('mousemove', handleMouseMove);
-                document.removeEventListener('mouseup', handleMouseUp);
-            };
-
-            document.addEventListener('mousemove', handleMouseMove);
-            document.addEventListener('mouseup', handleMouseUp);
-        });
     }
 
     createPanelContent(panel) {
         const content = document.createElement('div');
         content.className = 'panel-content';
-        // Make sure content doesn't interfere with dragging
-        content.style.pointerEvents = 'none';
 
         switch (panel.type) {
             case 'text':
-                content.innerHTML = `<div class="text-content" contenteditable="true" style="pointer-events: auto;">${panel.content.text}</div>`;
-                const textElement = content.querySelector('.text-content');
-                textElement.addEventListener('blur', (e) => {
-                    panel.content.text = e.target.textContent;
+                content.innerHTML = `<div class="text-content" contenteditable="true" style="
+                    text-align: ${panel.content.align || 'left'};
+                    font-weight: ${panel.content.bold ? 'bold' : 'normal'};
+                    font-style: ${panel.content.italic ? 'italic' : 'normal'};
+                    line-height: ${panel.content.lineHeight || 1.5};
+                    font-family: ${panel.content.font || 'Inter'};
+                    font-size: ${panel.content.size || 16}px;
+                    color: ${panel.content.color || '#374151'};
+                ">${panel.content.text}</div>`;
+                
+                const textEl = content.querySelector('.text-content');
+                
+                // Prevent drag propagation from text content to allow selection
+                textEl.addEventListener('mousedown', (e) => e.stopPropagation());
+                
+                textEl.addEventListener('blur', (e) => {
+                    const newText = e.target.innerHTML;
+                    if (panel.content.text !== newText) {
+                        this.saveState();
+                        panel.content.text = newText;
+                    }
                 });
-                // Prevent dragging when editing text
-                textElement.addEventListener('mousedown', (e) => e.stopPropagation());
                 break;
 
             case 'image':
                 if (panel.content.src) {
-                    content.innerHTML = `<img src="${panel.content.src}" alt="${panel.content.alt}" class="image-content" style="pointer-events: auto;">`;
+                    content.innerHTML = `<img src="${panel.content.src}" alt="${panel.content.alt}" class="image-content">`;
                 } else {
                     content.innerHTML = `
-                        <div class="image-placeholder" style="display: flex; align-items: center; justify-content: center; height: 100%; background: #f3f4f6; border: 2px dashed #d1d5db; cursor: pointer; pointer-events: auto;">
+                        <div class="image-placeholder" style="display: flex; align-items: center; justify-content: center; height: 100%; background: #f3f4f6; border: 2px dashed #d1d5db; cursor: pointer;">
                             <div style="text-align: center; color: #6b7280;">
                                 <i class="fas fa-image" style="font-size: 2rem; margin-bottom: 0.5rem;"></i>
                                 <p>Click to add image</p>
                             </div>
                         </div>
                     `;
-                    content.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        this.selectImage(panel.id);
-                    });
+                    content.addEventListener('click', () => this.selectImage(panel.id));
                 }
                 break;
 
             case 'video':
                 if (panel.content.src) {
-                    content.innerHTML = `<video src="${panel.content.src}" class="video-content" ${panel.content.controls ? 'controls' : ''} style="pointer-events: auto;"></video>`;
+                    content.innerHTML = `<video src="${panel.content.src}" class="video-content" ${panel.content.controls ? 'controls' : ''}></video>`;
                 } else {
                     content.innerHTML = `
-                        <div class="video-placeholder" style="display: flex; align-items: center; justify-content: center; height: 100%; background: #f3f4f6; border: 2px dashed #d1d5db; cursor: pointer; pointer-events: auto;">
+                        <div class="video-placeholder" style="display: flex; align-items: center; justify-content: center; height: 100%; background: #f3f4f6; border: 2px dashed #d1d5db; cursor: pointer;">
                             <div style="text-align: center; color: #6b7280;">
                                 <i class="fas fa-play" style="font-size: 2rem; margin-bottom: 0.5rem;"></i>
                                 <p>Click to add video</p>
                             </div>
                         </div>
                     `;
-                    content.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        this.selectVideo(panel.id);
-                    });
+                    content.addEventListener('click', () => this.selectVideo(panel.id));
                 }
                 break;
 
             case 'mixed':
                 content.className = 'mixed-content';
-                content.style.pointerEvents = 'auto';
                 content.innerHTML = `
                     <div style="padding: 1rem;">
                         <div contenteditable="true">${panel.content.text}</div>
@@ -467,6 +432,9 @@ class MagGenApp {
             panelElement.classList.add('selected');
             this.selectedPanel = panelId;
             this.updatePropertiesPanel();
+        } else {
+            this.selectedPanel = null;
+            this.updatePropertiesPanel();
         }
     }
 
@@ -479,7 +447,12 @@ class MagGenApp {
         }
 
         const panel = this.getCurrentPage().panels.get(this.selectedPanel);
-        if (!panel) return;
+        if (!panel) {
+            // Panel might have been deleted but selectedPanel ref lingered
+            this.selectedPanel = null;
+            propertiesContent.innerHTML = '<p class="no-selection">Select a panel to edit properties</p>';
+            return;
+        }
 
         propertiesContent.innerHTML = `
             <div class="property-group">
@@ -532,6 +505,14 @@ class MagGenApp {
         switch (panel.type) {
             case 'text':
                 return `
+                    <div class="property-toolbar">
+                        <button class="toolbar-btn ${panel.content.bold ? 'active' : ''}" onclick="app.toggleTextStyle('bold')" title="Bold"><i class="fas fa-bold"></i></button>
+                        <button class="toolbar-btn ${panel.content.italic ? 'active' : ''}" onclick="app.toggleTextStyle('italic')" title="Italic"><i class="fas fa-italic"></i></button>
+                        <div class="divider-vertical"></div>
+                        <button class="toolbar-btn ${panel.content.align === 'left' ? 'active' : ''}" onclick="app.setTextAlign('left')" title="Left"><i class="fas fa-align-left"></i></button>
+                        <button class="toolbar-btn ${panel.content.align === 'center' ? 'active' : ''}" onclick="app.setTextAlign('center')" title="Center"><i class="fas fa-align-center"></i></button>
+                        <button class="toolbar-btn ${panel.content.align === 'right' ? 'active' : ''}" onclick="app.setTextAlign('right')" title="Right"><i class="fas fa-align-right"></i></button>
+                    </div>
                     <div class="property-row">
                         <label>Font Size:</label>
                         <input type="range" id="fontSize" min="8" max="72" value="${panel.content.size}">
@@ -651,6 +632,8 @@ class MagGenApp {
     updatePanelContent(property, value) {
         const panel = this.getCurrentPage().panels.get(this.selectedPanel);
         if (!panel) return;
+        
+        this.saveState(); // Save before modifying
 
         switch (property) {
             case 'fontSize':
@@ -668,7 +651,31 @@ class MagGenApp {
         }
 
         // Re-render the panel to apply changes
-        const panelElement = document.querySelector(`[data-panel-id="${this.selectedPanel}"]`);
+        this.refreshPanel(panel);
+    }
+
+    toggleTextStyle(style) {
+        const panel = this.getCurrentPage().panels.get(this.selectedPanel);
+        if (panel && panel.type === 'text') {
+            this.saveState();
+            panel.content[style] = !panel.content[style];
+            this.refreshPanel(panel);
+            this.updatePropertiesPanel(); // Update toolbar button states
+        }
+    }
+
+    setTextAlign(align) {
+        const panel = this.getCurrentPage().panels.get(this.selectedPanel);
+        if (panel && panel.type === 'text') {
+            this.saveState();
+            panel.content.align = align;
+            this.refreshPanel(panel);
+            this.updatePropertiesPanel();
+        }
+    }
+
+    refreshPanel(panel) {
+        const panelElement = document.querySelector(`[data-panel-id="${panel.id}"]`);
         if (panelElement) {
             const existingContent = panelElement.querySelector('.panel-content');
             if (existingContent) {
@@ -731,13 +738,18 @@ class MagGenApp {
     }
 
     handleCanvasMouseDown(e) {
+        // Ignore if clicking a resize handle or text content
+        if (e.target.classList.contains('resize-handle') || e.target.getAttribute('contenteditable') === 'true') return;
+
         const panel = e.target.closest('.content-panel');
         if (panel) {
             const panelId = parseInt(panel.dataset.panelId);
             this.selectPanel(panelId);
             
             // Start dragging
+            this.saveState(); // Save state before drag starts
             this.isDragging = true;
+            this.dragStartPos = { x: panel.offsetLeft, y: panel.offsetTop };
             this.dragOffset = {
                 x: e.clientX - panel.offsetLeft,
                 y: e.clientY - panel.offsetTop
@@ -756,32 +768,136 @@ class MagGenApp {
             const panelElement = document.querySelector(`[data-panel-id="${this.selectedPanel}"]`);
             
             if (panel && panelElement) {
-                panel.x = e.clientX - this.dragOffset.x;
-                panel.y = e.clientY - this.dragOffset.y;
+                let newX = e.clientX - this.dragOffset.x;
+                let newY = e.clientY - this.dragOffset.y;
                 
-                // Snap to grid
-                panel.x = Math.round(panel.x / this.gridSize) * this.gridSize;
-                panel.y = Math.round(panel.y / this.gridSize) * this.gridSize;
+                // Smart Snap
+                const snapResult = this.calculateSnap(panel, newX, newY);
+                newX = snapResult.x;
+                newY = snapResult.y;
+
+                // Apply
+                panel.x = newX;
+                panel.y = newY;
                 
                 panelElement.style.left = `${panel.x}px`;
                 panelElement.style.top = `${panel.y}px`;
+                
+                // Update properties
+                this.updatePropertiesPanelInputs();
             }
         }
     }
 
     handleCanvasMouseUp(e) {
-        this.isDragging = false;
-        this.dragOffset = null;
+        if (this.isDragging) {
+            this.isDragging = false;
+            this.dragOffset = null;
+            this.hideSnapLines();
+            
+            // Check if actually moved
+            const panel = this.getCurrentPage().panels.get(this.selectedPanel);
+            if (panel && (panel.x !== this.dragStartPos.x || panel.y !== this.dragStartPos.y)) {
+                // Movement confirmed, state was saved on down
+            } else {
+                // Didn't move, remove the state we saved on mousedown to avoid clutter
+                if (this.history.length > 0) {
+                     // Simple optimization: if we saved on mousedown but didn't move, we could pop. 
+                     // But simplest is to just leave it, robust enough.
+                }
+            }
+        }
+    }
+
+    calculateSnap(activePanel, x, y) {
+        const threshold = 10;
+        let snappedX = x;
+        let snappedY = y;
+        
+        let showLineX = false;
+        let showLineY = false;
+        
+        const centerX = x + activePanel.width / 2;
+        const centerY = y + activePanel.height / 2;
+        const rightX = x + activePanel.width;
+        const bottomY = y + activePanel.height;
+
+        // Snap to Grid first
+        if (this.gridSize > 0) {
+            snappedX = Math.round(snappedX / this.gridSize) * this.gridSize;
+            snappedY = Math.round(snappedY / this.gridSize) * this.gridSize;
+        }
+
+        // Snap to other panels
+        this.getCurrentPage().panels.forEach(other => {
+            if (other.id === activePanel.id) return;
+            
+            const otherCenterX = other.x + other.width / 2;
+            const otherCenterY = other.y + other.height / 2;
+            const otherRight = other.x + other.width;
+            const otherBottom = other.y + other.height;
+
+            // X Snapping (Left, Center, Right)
+            if (Math.abs(x - other.x) < threshold) { snappedX = other.x; showLineX = true; }
+            else if (Math.abs(x - otherRight) < threshold) { snappedX = otherRight; showLineX = true; }
+            else if (Math.abs(centerX - otherCenterX) < threshold) { snappedX = otherCenterX - activePanel.width/2; showLineX = true; }
+            
+            // Y Snapping (Top, Center, Bottom)
+            if (Math.abs(y - other.y) < threshold) { snappedY = other.y; showLineY = true; }
+            else if (Math.abs(y - otherBottom) < threshold) { snappedY = otherBottom; showLineY = true; }
+            else if (Math.abs(centerY - otherCenterY) < threshold) { snappedY = otherCenterY - activePanel.height/2; showLineY = true; }
+        });
+
+        // Update snap lines UI
+        const lineX = document.querySelector('.snap-line-x');
+        const lineY = document.querySelector('.snap-line-y');
+        
+        if (showLineX) {
+            lineX.style.left = `${snappedX}px`; // Simplified visual
+            lineX.classList.remove('hidden');
+        } else {
+            lineX.classList.add('hidden');
+        }
+
+        if (showLineY) {
+            lineY.style.top = `${snappedY}px`;
+            lineY.classList.remove('hidden');
+        } else {
+            lineY.classList.add('hidden');
+        }
+
+        return { x: snappedX, y: snappedY };
+    }
+
+    hideSnapLines() {
+        document.querySelector('.snap-line-x').classList.add('hidden');
+        document.querySelector('.snap-line-y').classList.add('hidden');
+    }
+
+    updatePropertiesPanelInputs() {
+        // Just update the numbers in the sidebar without full re-render
+        if (!this.selectedPanel) return;
+        const panel = this.getCurrentPage().panels.get(this.selectedPanel);
+        const xInput = document.getElementById('panelX');
+        const yInput = document.getElementById('panelY');
+        const wInput = document.getElementById('panelWidth');
+        const hInput = document.getElementById('panelHeight');
+        
+        if (xInput) xInput.value = panel.x;
+        if (yInput) yInput.value = panel.y;
+        if (wInput) wInput.value = panel.width;
+        if (hInput) hInput.value = panel.height;
     }
 
     startResize(e, panelElement, handle) {
         e.preventDefault();
-        e.stopPropagation();
         
         const panelId = parseInt(panelElement.dataset.panelId);
         const panel = this.getCurrentPage().panels.get(panelId);
         
         if (!panel) return;
+
+        this.saveState(); // Save before resize
 
         const startX = e.clientX;
         const startY = e.clientY;
@@ -815,14 +931,12 @@ class MagGenApp {
             newHeight = Math.max(50, newHeight);
 
             // Snap to grid
-            newWidth = Math.round(newWidth / this.gridSize) * this.gridSize;
-            newHeight = Math.round(newHeight / this.gridSize) * this.gridSize;
-            newLeft = Math.round(newLeft / this.gridSize) * this.gridSize;
-            newTop = Math.round(newTop / this.gridSize) * this.gridSize;
-
-            // Ensure panel stays within canvas bounds
-            newLeft = Math.max(0, Math.min(newLeft, 800 - newWidth));
-            newTop = Math.max(0, Math.min(newTop, 1200 - newHeight));
+            if (this.gridSize > 0) {
+                newWidth = Math.round(newWidth / this.gridSize) * this.gridSize;
+                newHeight = Math.round(newHeight / this.gridSize) * this.gridSize;
+                newLeft = Math.round(newLeft / this.gridSize) * this.gridSize;
+                newTop = Math.round(newTop / this.gridSize) * this.gridSize;
+            }
 
             // Update panel
             panel.width = newWidth;
@@ -836,10 +950,7 @@ class MagGenApp {
             panelElement.style.left = `${newLeft}px`;
             panelElement.style.top = `${newTop}px`;
 
-            // Update properties panel
-            if (this.selectedPanel === panelId) {
-                this.updatePropertiesPanel();
-            }
+            this.updatePropertiesPanelInputs();
         };
 
         const onMouseUp = () => {
@@ -1122,8 +1233,10 @@ class MagGenApp {
     }
 
     handleKeyboard(e) {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable) return;
+
         if (e.ctrlKey || e.metaKey) {
-            switch (e.key) {
+            switch (e.key.toLowerCase()) {
                 case 'c':
                     if (this.selectedPanel) {
                         e.preventDefault();
@@ -1140,7 +1253,11 @@ class MagGenApp {
                     break;
                 case 'z':
                     e.preventDefault();
-                    // TODO: Implement undo
+                    this.undo();
+                    break;
+                case 'y':
+                    e.preventDefault();
+                    this.redo();
                     break;
             }
         } else {
@@ -1529,9 +1646,101 @@ class MagGenApp {
     }
 
     async exportImages() {
-        // This would capture each page as an image
-        // For now, we'll show a message that this feature needs server-side rendering
         alert('Image export functionality requires server-side rendering. Use the HTML export for now.');
+    }
+
+    // History System
+    saveState() {
+        if (this.isUndoing) return;
+
+        // Serialize current state
+        const state = {
+            pages: Array.from(this.pages.entries()).map(([id, page]) => ({
+                ...page,
+                panels: Array.from(page.panels.entries())
+            })),
+            currentPage: this.currentPage,
+            nextPanelId: this.nextPanelId
+        };
+
+        // Add to history
+        this.history = this.history.slice(0, this.historyIndex + 1);
+        this.history.push(JSON.stringify(state));
+        this.historyIndex++;
+
+        // Limit history size
+        if (this.history.length > this.maxHistory) {
+            this.history.shift();
+            this.historyIndex--;
+        }
+
+        this.updateUndoRedoButtons();
+    }
+
+    undo() {
+        if (this.historyIndex > 0) {
+            this.isUndoing = true;
+            this.historyIndex--;
+            this.loadState(this.history[this.historyIndex]);
+            this.isUndoing = false;
+            this.updateUndoRedoButtons();
+        }
+    }
+
+    redo() {
+        if (this.historyIndex < this.history.length - 1) {
+            this.isUndoing = true;
+            this.historyIndex++;
+            this.loadState(this.history[this.historyIndex]);
+            this.isUndoing = false;
+            this.updateUndoRedoButtons();
+        }
+    }
+
+    loadState(jsonState) {
+        const state = JSON.parse(jsonState);
+        
+        // Restore Pages Map and Panels Maps
+        this.pages = new Map(state.pages.map(pageData => {
+            const page = { ...pageData };
+            page.panels = new Map(pageData.panels);
+            return [page.id, page];
+        }));
+
+        this.currentPage = state.currentPage;
+        this.nextPanelId = state.nextPanelId;
+
+        // Re-render UI
+        this.renderCurrentPage();
+        
+        // Re-create tabs if needed (simplified check)
+        const tabsContainer = document.querySelector('.page-tabs');
+        // Clear existing tabs except add button
+        Array.from(tabsContainer.children).forEach(child => {
+            if (child.classList.contains('page-tab')) child.remove();
+        });
+        
+        // Add back tabs
+        for (const pageId of this.pages.keys()) {
+            this.createPageTab(pageId);
+        }
+        
+        // Set active tab
+        document.querySelectorAll('.page-tab').forEach(tab => {
+            tab.classList.toggle('active', parseInt(tab.dataset.page) === this.currentPage);
+        });
+        
+        // Clear selection
+        this.selectedPanel = null;
+        this.updatePropertiesPanel();
+    }
+
+    updateUndoRedoButtons() {
+        document.getElementById('undoBtn').disabled = this.historyIndex <= 0;
+        document.getElementById('redoBtn').disabled = this.historyIndex >= this.history.length - 1;
+        
+        document.getElementById('undoBtn').style.opacity = this.historyIndex <= 0 ? 0.5 : 1;
+        document.getElementById('redoBtn').style.opacity = this.historyIndex >= this.history.length - 1 ? 0.5 : 1;
     }
 }
 

@@ -21,6 +21,13 @@
             </div>
             
             <div class="header-center">
+                <button id="undoBtn" class="btn btn-icon" title="Undo (Ctrl+Z)">
+                    <i class="fas fa-undo"></i>
+                </button>
+                <button id="redoBtn" class="btn btn-icon" title="Redo (Ctrl+Y)">
+                    <i class="fas fa-redo"></i>
+                </button>
+                <div class="divider-vertical"></div>
                 <button id="addPageBtn" class="btn btn-primary">
                     <i class="fas fa-plus"></i> Add Page
                 </button>
@@ -117,6 +124,10 @@
                 <div class="canvas-container">
                     <div id="canvas" class="canvas" data-page="1">
                         <div class="grid-overlay"></div>
+                        <div id="snapLines">
+                            <div class="snap-line-x hidden"></div>
+                            <div class="snap-line-y hidden"></div>
+                        </div>
                         <!-- Panels will be added here -->
                     </div>
                 </div>

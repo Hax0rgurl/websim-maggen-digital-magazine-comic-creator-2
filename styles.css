@@ -135,6 +135,15 @@ body {
 
 .btn-icon:hover {
     background: #f3f4f6;
+    color: var(--primary-color);
+    border-color: var(--primary-color);
+}
+
+.divider-vertical {
+    width: 1px;
+    height: 24px;
+    background: var(--border-color);
+    margin: 0 0.5rem;
 }
 
 .btn-small {
@@ -394,7 +403,6 @@ body {
     z-index: 10;
     min-width: 50px;
     min-height: 50px;
-    user-select: none;
 }
 
 .content-panel.selected {
@@ -440,30 +448,88 @@ body {
     border: 1px solid var(--border-color);
 }
 
+/* Snap Lines */
+.snap-line-x, .snap-line-y {
+    position: absolute;
+    background-color: var(--danger-color);
+    pointer-events: none;
+    z-index: 9999;
+    display: block;
+}
+
+.snap-line-x {
+    top: 0;
+    bottom: 0;
+    width: 1px;
+}
+
+.snap-line-y {
+    left: 0;
+    right: 0;
+    height: 1px;
+}
+
+.snap-line-x.hidden, .snap-line-y.hidden {
+    display: none;
+}
+
 /* Resize Handles */
 .resize-handle {
     position: absolute;
-    width: 8px;
-    height: 8px;
-    background: var(--primary-color);
-    border: 1px solid white;
+    width: 10px;
+    height: 10px;
+    background: white;
+    border: 1px solid var(--primary-color);
+    box-shadow: 0 0 2px rgba(0,0,0,0.2);
     border-radius: 50%;
     opacity: 0;
-    transition: opacity 0.2s;
+    transition: opacity 0.2s, transform 0.1s;
+    z-index: 20;
 }
 
 .content-panel.selected .resize-handle {
     opacity: 1;
 }
 
-.resize-handle.nw { top: -4px; left: -4px; cursor: nw-resize; }
-.resize-handle.ne { top: -4px; right: -4px; cursor: ne-resize; }
-.resize-handle.sw { bottom: -4px; left: -4px; cursor: sw-resize; }
-.resize-handle.se { bottom: -4px; right: -4px; cursor: se-resize; }
-.resize-handle.n { top: -4px; left: 50%; transform: translateX(-50%); cursor: n-resize; }
-.resize-handle.s { bottom: -4px; left: 50%; transform: translateX(-50%); cursor: s-resize; }
-.resize-handle.w { top: 50%; left: -4px; transform: translateY(-50%); cursor: w-resize; }
-.resize-handle.e { top: 50%; right: -4px; transform: translateY(-50%); cursor: e-resize; }
+.resize-handle:hover {
+    background: var(--primary-color);
+    transform: scale(1.2);
+}
+
+.resize-handle.nw { top: -5px; left: -5px; cursor: nw-resize; }
+.resize-handle.ne { top: -5px; right: -5px; cursor: ne-resize; }
+.resize-handle.sw { bottom: -5px; left: -5px; cursor: sw-resize; }
+.resize-handle.se { bottom: -5px; right: -5px; cursor: se-resize; }
+.resize-handle.n { top: -5px; left: 50%; transform: translateX(-50%); cursor: n-resize; }
+.resize-handle.s { bottom: -5px; left: 50%; transform: translateX(-50%); cursor: s-resize; }
+.resize-handle.w { top: 50%; left: -5px; transform: translateY(-50%); cursor: w-resize; }
+.resize-handle.e { top: 50%; right: -5px; transform: translateY(-50%); cursor: e-resize; }
+
+.property-toolbar {
+    display: flex;
+    gap: 0.5rem;
+    padding: 0.5rem;
+    background: var(--light-color);
+    border-radius: var(--radius);
+    border: 1px solid var(--border-color);
+    margin-bottom: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.toolbar-btn {
+    padding: 0.25rem 0.5rem;
+    background: white;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    cursor: pointer;
+    color: var(--text-color);
+}
+
+.toolbar-btn.active {
+    background: var(--primary-color);
+    color: white;
+    border-color: var(--primary-color);
+}
 
 /* Modals */
 .modal {
