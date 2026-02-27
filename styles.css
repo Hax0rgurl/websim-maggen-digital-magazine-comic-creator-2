@@ -829,3 +829,66 @@ body {
     0% { transform: rotate(0deg); }
     100% { transform: rotate(360deg); }
 }
+
+/* Preview Mode */
+body.preview-mode .sidebar,
+body.preview-mode .properties-panel,
+body.preview-mode .header-center,
+body.preview-mode .header-left,
+body.preview-mode .grid-overlay,
+body.preview-mode .canvas-controls,
+body.preview-mode .resize-handle,
+body.preview-mode .page-tabs,
+body.preview-mode #addPageBtn,
+body.preview-mode #aiAssistBtn,
+body.preview-mode .snap-line-x,
+body.preview-mode .snap-line-y {
+    display: none !important;
+}
+
+body.preview-mode .main-container {
+    height: 100vh;
+    justify-content: center;
+    background: #1a1a1a;
+    padding-top: 60px;
+}
+
+body.preview-mode .app-header {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    position: fixed;
+    top: 0;
+    right: 0;
+    width: 100%;
+    pointer-events: none;
+    justify-content: flex-end;
+}
+
+body.preview-mode .header-right {
+    pointer-events: auto;
+    background: rgba(255,255,255,0.95);
+    padding: 0.5rem 1rem;
+    border-radius: 0 0 0 12px;
+    margin-right: 0;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+}
+
+body.preview-mode #saveBtn,
+body.preview-mode #loadBtn,
+body.preview-mode #exportBtn {
+    display: none;
+}
+
+body.preview-mode .canvas {
+    transform: scale(0.9); /* Slight scale down to fit */
+    pointer-events: none; /* Disable interaction with panels */
+    box-shadow: 0 0 50px rgba(0,0,0,0.5);
+}
+
+body.preview-mode .canvas-container {
+    padding: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}

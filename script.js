@@ -40,6 +40,7 @@ class MagGenApp {
         document.getElementById('saveBtn').addEventListener('click', () => this.saveProject());
         document.getElementById('loadBtn').addEventListener('click', () => this.loadProject());
         document.getElementById('exportBtn').addEventListener('click', () => this.openExportModal());
+        document.getElementById('previewBtn').addEventListener('click', () => this.togglePreview());
         
         document.getElementById('undoBtn').addEventListener('click', () => this.undo());
         document.getElementById('redoBtn').addEventListener('click', () => this.redo());
@@ -271,7 +272,15 @@ class MagGenApp {
             height,
             zIndex: this.getNextZIndex(),
             content: this.getDefaultContent(type),
-            style: {}
+            style: {
+                background: type === 'text' || type === 'mixed' ? '#ffffff' : 'transparent',
+                borderWidth: 0,
+                borderColor: '#dddddd',
+                borderRadius: 0,
+                opacity: 1,
+                boxShadow: 'none',
+                filter: 'none'
+            }
         };
 
         const currentPage = this.pages.get(this.currentPage);
@@ -312,22 +321,38 @@ class MagGenApp {
         
         panelElement.className = 'content-panel';
         panelElement.dataset.panelId = panel.id;
-        panelElement.style.cssText = `
-            left: ${panel.x}px;
-            top: ${panel.y}px;
-            width: ${panel.width}px;
-            height: ${panel.height}px;
-            z-index: ${panel.zIndex};
-        `;
+        
+        // Initial Styles
+        this.applyPanelStyles(panelElement, panel);
 
         // Add content based on type
         const contentElement = this.createPanelContent(panel);
         panelElement.appendChild(contentElement);
+        
+        // Apply filters to image content if needed
+        if (panel.type === 'image' && panel.style.filter) {
+            const img = contentElement.querySelector('img');
+            if (img) img.style.filter = panel.style.filter;
+        }
 
         // Add resize handles
         this.addResizeHandles(panelElement);
 
         canvas.appendChild(panelElement);
+    }
+
+    applyPanelStyles(element, panel) {
+        element.style.left = `${panel.x}px`;
+        element.style.top = `${panel.y}px`;
+        element.style.width = `${panel.width}px`;
+        element.style.height = `${panel.height}px`;
+        element.style.zIndex = panel.zIndex;
+        
+        element.style.background = panel.style.background || 'transparent';
+        element.style.border = `${panel.style.borderWidth || 0}px solid ${panel.style.borderColor || '#ddd'}`;
+        element.style.borderRadius = `${panel.style.borderRadius || 0}px`;
+        element.style.opacity = panel.style.opacity !== undefined ? panel.style.opacity : 1;
+        element.style.boxShadow = panel.style.boxShadow || 'none';
     }
 
     createPanelContent(panel) {
@@ -448,11 +473,13 @@ class MagGenApp {
 
         const panel = this.getCurrentPage().panels.get(this.selectedPanel);
         if (!panel) {
-            // Panel might have been deleted but selectedPanel ref lingered
             this.selectedPanel = null;
             propertiesContent.innerHTML = '<p class="no-selection">Select a panel to edit properties</p>';
             return;
         }
+
+        // Helper to safely get nested properties
+        const s = panel.style || {};
 
         propertiesContent.innerHTML = `
             <div class="property-group">
@@ -481,23 +508,61 @@ class MagGenApp {
             </div>
             
             <div class="property-group">
-                <h4>Style</h4>
+                <h4>Appearance</h4>
                 <div class="property-row">
                     <label>Background:</label>
-                    <input type="color" id="panelBg" value="${panel.style.background || '#ffffff'}">
+                    <div style="display:flex; gap: 5px;">
+                        <input type="color" id="panelBg" value="${s.background && s.background.startsWith('#') ? s.background : '#ffffff'}">
+                        <button class="btn-small" onclick="app.setTransparentBg()">Clear</button>
+                    </div>
                 </div>
                 <div class="property-row">
-                    <label>Border:</label>
-                    <input type="range" id="panelBorder" min="0" max="10" value="${panel.style.borderWidth || 0}">
+                    <label>Border Width:</label>
+                    <input type="range" id="panelBorder" min="0" max="20" value="${s.borderWidth || 0}">
+                </div>
+                <div class="property-row">
+                    <label>Border Color:</label>
+                    <input type="color" id="panelBorderColor" value="${s.borderColor || '#dddddd'}">
+                </div>
+                <div class="property-row">
+                    <label>Border Radius:</label>
+                    <input type="range" id="panelRadius" min="0" max="100" value="${s.borderRadius || 0}">
                 </div>
                 <div class="property-row">
                     <label>Opacity:</label>
-                    <input type="range" id="panelOpacity" min="0" max="100" value="${(panel.style.opacity || 1) * 100}">
+                    <input type="range" id="panelOpacity" min="0" max="100" value="${(s.opacity !== undefined ? s.opacity : 1) * 100}">
+                </div>
+                <div class="property-row">
+                    <label>Shadow:</label>
+                    <select id="panelShadow">
+                        <option value="none" ${s.boxShadow === 'none' ? 'selected' : ''}>None</option>
+                        <option value="0 2px 4px rgba(0,0,0,0.1)" ${s.boxShadow === '0 2px 4px rgba(0,0,0,0.1)' ? 'selected' : ''}>Light</option>
+                        <option value="0 4px 6px rgba(0,0,0,0.2)" ${s.boxShadow === '0 4px 6px rgba(0,0,0,0.2)' ? 'selected' : ''}>Medium</option>
+                        <option value="0 10px 15px rgba(0,0,0,0.3)" ${s.boxShadow === '0 10px 15px rgba(0,0,0,0.3)' ? 'selected' : ''}>Heavy</option>
+                        <option value="5px 5px 0px rgba(0,0,0,1)" ${s.boxShadow === '5px 5px 0px rgba(0,0,0,1)' ? 'selected' : ''}>Retro</option>
+                    </select>
                 </div>
             </div>
+
+            ${panel.type === 'image' ? `
+            <div class="property-group">
+                <h4>Image Filters</h4>
+                <div class="property-row">
+                    <label>Filter:</label>
+                    <select id="imageFilter">
+                        <option value="none" ${s.filter === 'none' ? 'selected' : ''}>None</option>
+                        <option value="grayscale(100%)" ${s.filter === 'grayscale(100%)' ? 'selected' : ''}>Grayscale</option>
+                        <option value="sepia(100%)" ${s.filter === 'sepia(100%)' ? 'selected' : ''}>Sepia</option>
+                        <option value="contrast(150%)" ${s.filter === 'contrast(150%)' ? 'selected' : ''}>High Contrast</option>
+                        <option value="brightness(120%)" ${s.filter === 'brightness(120%)' ? 'selected' : ''}>Bright</option>
+                        <option value="blur(2px)" ${s.filter === 'blur(2px)' ? 'selected' : ''}>Blur</option>
+                        <option value="hue-rotate(90deg)" ${s.filter === 'hue-rotate(90deg)' ? 'selected' : ''}>Hue Shift</option>
+                    </select>
+                </div>
+            </div>
+            ` : ''}
         `;
 
-        // Add event listeners for property changes
         this.setupPropertyListeners();
     }
 
@@ -565,7 +630,7 @@ class MagGenApp {
         });
 
         // Style properties
-        ['panelBg', 'panelBorder', 'panelOpacity'].forEach(id => {
+        ['panelBg', 'panelBorder', 'panelBorderColor', 'panelRadius', 'panelOpacity', 'panelShadow', 'imageFilter'].forEach(id => {
             const input = document.getElementById(id);
             if (input) {
                 input.addEventListener('input', () => this.updatePanelStyle(id, input.value));
@@ -612,20 +677,49 @@ class MagGenApp {
         const panelElement = document.querySelector(`[data-panel-id="${this.selectedPanel}"]`);
         
         if (!panel || !panelElement) return;
+        
+        // Ensure style object exists
+        if (!panel.style) panel.style = {};
 
         switch (property) {
             case 'panelBg':
                 panel.style.background = value;
-                panelElement.style.background = value;
                 break;
             case 'panelBorder':
                 panel.style.borderWidth = parseInt(value);
-                panelElement.style.border = `${value}px solid #ddd`;
+                break;
+            case 'panelBorderColor':
+                panel.style.borderColor = value;
+                break;
+            case 'panelRadius':
+                panel.style.borderRadius = parseInt(value);
                 break;
             case 'panelOpacity':
                 panel.style.opacity = parseInt(value) / 100;
-                panelElement.style.opacity = panel.style.opacity;
                 break;
+            case 'panelShadow':
+                panel.style.boxShadow = value;
+                break;
+            case 'imageFilter':
+                panel.style.filter = value;
+                // For filters, apply to image content immediately
+                const img = panelElement.querySelector('img');
+                if (img) img.style.filter = value;
+                break;
+        }
+        
+        this.applyPanelStyles(panelElement, panel);
+    }
+
+    setTransparentBg() {
+        const panel = this.getCurrentPage().panels.get(this.selectedPanel);
+        const panelElement = document.querySelector(`[data-panel-id="${this.selectedPanel}"]`);
+        if (panel && panelElement) {
+            panel.style.background = 'transparent';
+            this.applyPanelStyles(panelElement, panel);
+            // Update input visually if it exists, though color input can't show transparent well
+            const input = document.getElementById('panelBg');
+            if(input) input.value = '#ffffff'; 
         }
     }
 
@@ -652,6 +746,23 @@ class MagGenApp {
 
         // Re-render the panel to apply changes
         this.refreshPanel(panel);
+    }
+
+    togglePreview() {
+        document.body.classList.toggle('preview-mode');
+        const isPreview = document.body.classList.contains('preview-mode');
+        const btn = document.getElementById('previewBtn');
+        
+        if (isPreview) {
+            btn.innerHTML = '<i class="fas fa-times"></i> Exit Preview';
+            btn.classList.replace('btn-secondary', 'btn-primary');
+            this.selectedPanel = null;
+            this.updatePropertiesPanel();
+            document.querySelectorAll('.content-panel').forEach(p => p.classList.remove('selected'));
+        } else {
+            btn.innerHTML = '<i class="fas fa-eye"></i> Preview';
+            btn.classList.replace('btn-primary', 'btn-secondary');
+        }
     }
 
     toggleTextStyle(style) {
